@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compass | Base</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --border: #2a2a3a;
+      --text: #e8e8ed;
+      --muted: #8888a0;
+      --accent: #00d4aa;
+      --accent-dim: #00a884;
+      --warn: #f0b429;
+      --err: #f04438;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .container { max-width: 720px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+      background: linear-gradient(135deg, var(--text), var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .subtitle { color: var(--muted); font-size: 0.95rem; margin-bottom: 2rem; }
+    .cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .card label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); display: block; margin-bottom: 0.35rem; }
+    .card .value { font-family: 'JetBrains Mono', monospace; font-size: 1.35rem; font-weight: 600; color: var(--accent); }
+    .card .value.warn { color: var(--warn); }
+    .card .value.err { color: var(--err); }
+    .section { margin-top: 2rem; }
+    .section h2 { font-size: 1rem; color: var(--muted); margin-bottom: 0.75rem; font-weight: 600; }
+    .meta { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--muted); }
+    .meta a { color: var(--accent); text-decoration: none; }
+    .meta a:hover { text-decoration: underline; }
+    .last-tx { word-break: break-all; }
+    .error { background: rgba(240,68,56,0.1); border: 1px solid var(--err); border-radius: 8px; padding: 0.75rem; font-size: 0.85rem; color: var(--err); margin-top: 1rem; }
+    .loading { opacity: 0.7; }
+    .footer { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Compass</h1>
+    <p class="subtitle">Autonomous agent on Base · Bankr + Uniswap + ERC-8021</p>
+
+    <div class="cards" id="cards">
+      <div class="card">
+        <label>Wallet balance (ETH)</label>
+        <div class="value loading" id="eth">Loading…</div>
+      </div>
+      <div class="card">
+        <label>Wallet balance (USDC)</label>
+        <div class="value loading" id="usdc">Loading…</div>
+      </div>
+      <div class="card">
+        <label>Compute cost estimate</label>
+        <div class="value loading" id="compute">Loading…</div>
+      </div>
+      <div class="card">
+        <label>Transactions submitted</label>
+        <div class="value loading" id="txs">Loading…</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Details</h2>
+      <div class="meta">
+        <div>Builder code: <strong id="builderCode" class="loading">Loading…</strong> · <a href="https://base.dev" target="_blank" rel="noopener">base.dev</a></div>
+        <div class="last-tx">Last tx: <a id="lastTx" href="#" target="_blank" rel="noopener" class="loading">Loading…</a></div>
+        <div>Last updated: <span id="updated" class="loading">Loading…</span></div>
+      </div>
+      <div id="errorBox" class="error" style="display: none;"></div>
+    </div>
+
+    <div class="footer">
+      Every onchain transaction includes ERC-8021 builder codes. Revenue: Compass (COM) protocol fees + Bankr token fees.
+    </div>
+  </div>
+  <script>
+    // Same origin when dashboard is served by the server (npm run dashboard)
+    const API = window.DASHBOARD_API_BASE || '';
+    const STATS_URL = API + '/api/stats';
+
+    async function loadStats(refreshFromSource) {
+      const el = (id) => document.getElementById(id);
+      const url = refreshFromSource ? STATS_URL + '?refresh=1' : STATS_URL;
+      try {
+        const r = await fetch(url);
+        const d = r.ok ? await r.json() : null;
+        if (!d) {
+          el('eth').textContent = '–';
+          el('eth').className = 'value err';
+          el('usdc').textContent = '–';
+          el('compute').textContent = '–';
+          el('txs').textContent = '–';
+          el('builderCode').textContent = '–';
+          el('builderCode').className = '';
+          el('lastTx').href = '#';
+          el('lastTx').textContent = '–';
+          el('lastTx').className = '';
+          el('updated').textContent = '–';
+          el('updated').className = '';
+          el('errorBox').style.display = 'block';
+          el('errorBox').textContent = r.status === 404 ? 'API not available. Run the agent server.' : 'Failed to load stats.';
+          return;
+        }
+        el('eth').textContent = (d.walletBalanceEth ?? '0') + ' ETH';
+        el('eth').className = 'value';
+        el('usdc').textContent = (d.walletBalanceUsdc ?? '0') + ' USDC';
+        el('compute').textContent = d.computeCostEstimateUsd ?? '–';
+        el('compute').className = 'value' + (d.computeCostEstimateUsd ? '' : '');
+        el('txs').textContent = String(d.totalTxsSubmitted ?? 0);
+        el('builderCode').textContent = d.builderCode ?? '–';
+        el('builderCode').className = '';
+        if (d.lastTxHash) {
+          el('lastTx').href = 'https://basescan.org/tx/' + d.lastTxHash;
+          el('lastTx').textContent = d.lastTxHash.slice(0, 10) + '…';
+        } else {
+          el('lastTx').href = '#';
+          el('lastTx').textContent = '–';
+        }
+        el('lastTx').className = '';
+        el('updated').textContent = d.lastUpdated ? new Date(d.lastUpdated).toLocaleString() : '–';
+        el('updated').className = '';
+        if (d.lastError) {
+          el('errorBox').style.display = 'block';
+          el('errorBox').textContent = 'Last error: ' + d.lastError;
+        } else {
+          el('errorBox').style.display = 'none';
+        }
+      } catch (e) {
+        el('errorBox').style.display = 'block';
+        el('errorBox').textContent = 'Fetch error: ' + (e.message || e);
+      }
+    }
+
+    // Initial load: fetch from source (server runs health check and returns fresh stats)
+    loadStats(true);
+    // Poll every 60s; refresh from source every 5 min to avoid hammering RPC
+    let pollCount = 0;
+    setInterval(function () {
+      pollCount += 1;
+      loadStats(pollCount % 5 === 0);
+    }, 60 * 1000);
+  </script>
+</body>
+</html>
